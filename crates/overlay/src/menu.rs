@@ -118,12 +118,12 @@ enum Effect {
     SavePlace,
     DeletePlace(String),
     Quick(Target),
+    Picker(crate::picker::Kind),
 }
 
 #[derive(Clone, Copy)]
 enum Setting {
     Cash,
-    VehicleCategory,
     WeaponCategory,
     Wanted,
     WantedLimit,
@@ -173,6 +173,7 @@ pub struct Navigation {
     pub back: bool,
     pub add_quick: bool,
     pub remove_quick: bool,
+    pub controller: bool,
 }
 
 pub struct Menu {
@@ -183,6 +184,8 @@ pub struct Menu {
     place_name: String,
     cash: i64,
     vehicle_category: i32,
+    vehicle_index: usize,
+    picker: Option<crate::picker::Picker>,
     weapon_category: i32,
     wanted: i32,
     wanted_limit: i32,
@@ -201,6 +204,7 @@ pub struct Menu {
     confirmation: Option<Confirmation>,
     notice: String,
     quick_storage_error: Option<String>,
+    mouse_selection: crate::selection::MouseSelection,
 }
 
 impl Default for Menu {
@@ -213,6 +217,8 @@ impl Default for Menu {
             place_name: String::new(),
             cash: 10000,
             vehicle_category: -1,
+            vehicle_index: 0,
+            picker: None,
             weapon_category: -1,
             wanted: 0,
             wanted_limit: 5,
@@ -231,6 +237,7 @@ impl Default for Menu {
             confirmation: None,
             notice: String::new(),
             quick_storage_error: None,
+            mouse_selection: crate::selection::MouseSelection::default(),
         }
     }
 }
@@ -238,6 +245,7 @@ impl Default for Menu {
 impl Menu {
     pub fn cancel_confirmation(&mut self) {
         self.confirmation = None;
+        self.picker = None;
     }
 
     pub fn new() -> Self {
@@ -281,6 +289,15 @@ impl Menu {
                 format!("Set clock ({hour:02}:{minute:02})")
             }
             Command::Game(Action::TimeScale(scale)) => format!("Simulation speed ({scale:.2}x)"),
+            Command::Game(Action::SpawnVehicle {
+                model: Some(model), ..
+            }) => {
+                let name = VEHICLES
+                    .iter()
+                    .find(|entry| entry.1 == model)
+                    .map_or(model.as_str(), |entry| entry.2);
+                format!("Spawn {name}")
+            }
             _ => row.label.clone(),
         };
         Some(Shortcut { label, target })
@@ -788,9 +805,43 @@ impl Menu {
         rows
     }
 
-    fn spawn_rows(&self, state: &ViewState) -> Vec<Row> {
-        let mut rows = Vec::with_capacity(12);
+    fn vehicle_choices(&self) -> Vec<&'static (u64, &'static str, &'static str, usize)> {
+        let query = self.search.to_lowercase();
+        VEHICLES
+            .iter()
+            .filter(|(_, model, name, category)| {
+                (self.vehicle_category < 0 || *category == self.vehicle_category as usize)
+                    && format!("{name} {model} {}", VEHICLE_CATEGORIES[*category])
+                        .to_lowercase()
+                        .contains(&query)
+            })
+            .collect()
+    }
 
+    fn spawn_rows(&self, state: &ViewState) -> Vec<Row> {
+        let mut rows = Vec::new();
+        let choices = self.vehicle_choices();
+        let selected = choices.get(self.vehicle_index.min(choices.len().saturating_sub(1)));
+        rows.push(Row::new(
+            "Category",
+            VEHICLE_CATEGORIES
+                .get(self.vehicle_category as usize)
+                .copied()
+                .unwrap_or("All"),
+            "Choose a category to narrow the vehicle dropdown.",
+            Effect::Picker(crate::picker::Kind::VehicleCategory),
+        ));
+        let mut vehicle = Row::new(
+            "Vehicle",
+            selected.map_or("No matches", |entry| entry.2),
+            format!(
+                "{} matching vehicles. Open to choose; Left/Right changes pages in the dropdown.",
+                choices.len()
+            ),
+            Effect::Picker(crate::picker::Kind::VehicleModel),
+        );
+        vehicle.enabled = selected.is_some();
+        rows.push(vehicle);
         setting!(
             rows,
             "Spawn distance",
@@ -798,6 +849,17 @@ impl Menu {
             Setting::Distance,
             "Choose the distance ahead of the player."
         );
+        if let Some(selected) = selected {
+            action!(
+                rows,
+                "Spawn selected vehicle",
+                Action::SpawnVehicle {
+                    model: Some(selected.1.into()),
+                    distance: self.distance
+                },
+                format!("Spawn {}. X pins this particular vehicle.", selected.2)
+            );
+        }
         action!(
             rows,
             "Duplicate current vehicle",
@@ -815,39 +877,42 @@ impl Menu {
                 "Stop waiting for the pending vehicle."
             );
         }
-        let query = self.search.to_lowercase();
-        setting!(
-            rows,
-            "Category",
-            VEHICLE_CATEGORIES
-                .get(self.vehicle_category as usize)
-                .copied()
-                .unwrap_or("All"),
-            Setting::VehicleCategory,
-            "Filter the vehicle catalog by category."
-        );
-        for &(_, model, name, category) in VEHICLES {
-            if self.vehicle_category >= 0 && category != self.vehicle_category as usize {
-                continue;
-            }
-            let category_name = VEHICLE_CATEGORIES.get(category).copied().unwrap_or("Other");
-            if format!("{name} {model} {category_name}")
-                .to_lowercase()
-                .contains(&query)
-            {
-                action!(
-                    rows,
-                    name,
-                    Action::SpawnVehicle {
-                        model: Some(model.into()),
-                        distance: self.distance
-                    },
-                    format!("{category_name} · {model}")
-                );
-            }
-        }
-
         rows
+    }
+
+    fn open_picker(&mut self, kind: crate::picker::Kind) {
+        use crate::picker::{Kind, Picker};
+        let (choices, selected) = match kind {
+            Kind::VehicleCategory => (
+                std::iter::once("All".to_owned())
+                    .chain(VEHICLE_CATEGORIES.iter().map(|name| (*name).into()))
+                    .collect(),
+                (self.vehicle_category + 1) as usize,
+            ),
+            Kind::VehicleModel => (
+                self.vehicle_choices()
+                    .iter()
+                    .map(|entry| entry.2.to_owned())
+                    .collect(),
+                self.vehicle_index,
+            ),
+        };
+        self.picker = Some(Picker {
+            kind,
+            choices,
+            selected,
+            anchor: None,
+        });
+    }
+
+    fn choose_vehicle_option(&mut self, kind: crate::picker::Kind, index: usize) {
+        match kind {
+            crate::picker::Kind::VehicleCategory => {
+                self.vehicle_category = index as i32 - 1;
+                self.vehicle_index = 0;
+            }
+            crate::picker::Kind::VehicleModel => self.vehicle_index = index,
+        }
     }
 
     fn weapons_rows(&self, state: &ViewState) -> Vec<Row> {
@@ -1005,7 +1070,7 @@ impl Menu {
         for &hash in &state.weather {
             action!(
                 rows,
-                format!("Weather {hash:08X}"),
+                crate::weather::name(hash),
                 Action::Weather(hash),
                 "Apply this loaded weather type."
             );
@@ -1063,11 +1128,6 @@ impl Menu {
 
     fn change_setting(&mut self, setting: Setting, direction: i32) {
         match setting {
-            Setting::VehicleCategory => {
-                self.vehicle_category = (self.vehicle_category + direction + 1)
-                    .rem_euclid(VEHICLE_CATEGORIES.len() as i32 + 1)
-                    - 1;
-            }
             Setting::WeaponCategory => {
                 self.weapon_category = (self.weapon_category + direction + 1)
                     .rem_euclid(WEAPON_CATEGORIES.len() as i32 + 1)
@@ -1139,6 +1199,7 @@ impl Menu {
     fn activate(&mut self, effect: Effect, state: &ViewState, commands: &mut Vec<Command>) {
         self.notice.clear();
         match effect {
+            Effect::Picker(kind) => self.open_picker(kind),
             Effect::Page(page) => {
                 self.history.push((self.page, self.selected));
                 self.page = page;
@@ -1182,7 +1243,21 @@ impl Menu {
 
     pub fn draw(&mut self, ui: &mut egui::Ui, state: &ViewState, nav: Navigation) -> Vec<Command> {
         let mut commands = Vec::new();
-        let modal_open = self.confirmation.is_some();
+        let modal_open = self.confirmation.is_some() || self.picker.is_some();
+        let navigating = nav.vertical != 0
+            || nav.horizontal != 0
+            || nav.select
+            || nav.back
+            || nav.add_quick
+            || nav.remove_quick;
+        let hover_can_select = ui.input(|input| {
+            self.mouse_selection.allow_hover(
+                input.pointer.hover_pos(),
+                input.pointer.delta(),
+                navigating,
+                input.time,
+            )
+        });
         let interaction = if modal_open {
             Sense::hover()
         } else {
@@ -1236,10 +1311,18 @@ impl Menu {
             );
             if response.changed() {
                 self.selected = 0;
+                self.vehicle_index = 0;
             }
         }
         let rows = self.rows(state);
         self.selected = self.selected.min(rows.len().saturating_sub(1));
+        if nav.controller && navigating {
+            ui.memory_mut(|memory| {
+                if let Some(id) = memory.focused() {
+                    memory.surrender_focus(id);
+                }
+            });
+        }
         let editing = ui.ctx().egui_wants_keyboard_input();
         if !editing && !modal_open {
             if nav.back {
@@ -1304,15 +1387,36 @@ impl Menu {
                 FontId::proportional(16.),
                 color,
             );
-            ui.painter().text(
-                rect.right_center() - Vec2::new(10., 0.),
-                egui::Align2::RIGHT_CENTER,
-                &row.value,
-                FontId::proportional(14.),
-                color,
-            );
+            if row.value == "ON" || row.value == "OFF" {
+                crate::prompts::toggle(
+                    ui.painter(),
+                    Rect::from_center_size(
+                        rect.right_center() - Vec2::new(26., 0.),
+                        Vec2::new(36., 20.),
+                    ),
+                    row.value == "ON",
+                    row.enabled,
+                );
+            } else {
+                ui.painter()
+                    .with_clip_rect(Rect::from_min_max(
+                        Pos2::new(rect.left() + 115., rect.top()),
+                        rect.right_bottom(),
+                    ))
+                    .text(
+                        rect.right_center() - Vec2::new(10., 0.),
+                        egui::Align2::RIGHT_CENTER,
+                        if matches!(row.effect, Effect::Picker(_)) {
+                            format!("{}  v", row.value)
+                        } else {
+                            row.value.clone()
+                        },
+                        FontId::proportional(14.),
+                        color,
+                    );
+            }
             let response = ui.interact(rect, ui.id().with((self.page as u8, index)), interaction);
-            if !modal_open && response.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO) {
+            if !modal_open && response.hovered() && hover_can_select {
                 self.selected = index;
             }
             if response.clicked() && row.enabled && self.confirmation.is_none() {
@@ -1328,6 +1432,9 @@ impl Menu {
                     }
                 } else {
                     self.activate(row.effect.clone(), state, &mut commands);
+                    if let Some(picker) = &mut self.picker {
+                        picker.anchor = Some(rect);
+                    }
                 }
             }
             if response.secondary_clicked()
@@ -1381,19 +1488,19 @@ impl Menu {
         {
             let saved = self.quick.contains(&shortcut.target);
             let hint = if saved {
-                "Y  Remove from Quick Actions"
+                "Remove from Quick Actions"
             } else {
-                "X  Add to Quick Actions"
+                "Add to Quick Actions"
             };
             let rect = Rect::from_min_size(
                 Pos2::new(left, panel.bottom() - 116.),
                 Vec2::new(panel.width() - 36., 24.),
             );
-            ui.painter().text(
+            crate::prompts::labeled_button(
+                ui.painter(),
                 rect.left_center(),
-                egui::Align2::LEFT_CENTER,
+                if saved { "Y" } else { "X" },
                 hint,
-                FontId::proportional(13.),
                 PINK,
             );
             if ui
@@ -1422,13 +1529,7 @@ impl Menu {
         {
             self.back(&mut commands);
         }
-        ui.painter().text(
-            Pos2::new(left, panel.bottom() - 53.),
-            egui::Align2::LEFT_TOP,
-            "D-pad: move    Left/Right: adjust    A: select    B: back",
-            FontId::proportional(13.),
-            TEXT,
-        );
+        crate::prompts::navigation(ui.painter(), Pos2::new(left, panel.bottom() - 47.), TEXT);
         ui.painter().text(
             Pos2::new(left, panel.bottom() - 32.),
             egui::Align2::LEFT_TOP,
@@ -1440,6 +1541,34 @@ impl Menu {
             FontId::proportional(12.),
             MUTED,
         );
+        if let Some(picker) = self.picker.as_mut() {
+            let kind = picker.kind;
+            let mut popup = ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("vehicle_dropdown")
+                    .max_rect(panel)
+                    .layer_id(egui::LayerId::new(
+                        egui::Order::Foreground,
+                        ui.id().with("picker_layer"),
+                    )),
+            );
+            let outcome = picker.draw(
+                &mut popup,
+                if modal_open {
+                    nav
+                } else {
+                    Navigation::default()
+                },
+            );
+            match outcome {
+                crate::picker::Outcome::Select(index) => {
+                    self.choose_vehicle_option(kind, index);
+                    self.picker = None;
+                }
+                crate::picker::Outcome::Cancel => self.picker = None,
+                crate::picker::Outcome::Open => {}
+            }
+        }
         if let Some(prompt) = self.confirmation.as_mut() {
             let mut modal = ui.new_child(
                 egui::UiBuilder::new()
@@ -1514,16 +1643,8 @@ mod tests {
             search: "buffalo".into(),
             ..Default::default()
         };
-        let rows = menu.rows(&ViewState::default());
-        let actual = rows
-            .iter()
-            .filter(|row| {
-                matches!(
-                    &row.effect,
-                    Effect::Command(Command::Game(Action::SpawnVehicle { model: Some(_), .. }))
-                )
-            })
-            .count();
+        let actual = menu.vehicle_choices().len();
+        assert!(menu.rows(&ViewState::default()).len() <= 6);
         let expected = VEHICLES
             .iter()
             .filter(|(_, model, name, _)| {
@@ -1533,6 +1654,23 @@ mod tests {
         assert!(expected > 0);
         assert_eq!(actual, expected);
     }
+    #[test]
+    fn category_change_resets_model_and_filters_the_next_dropdown() {
+        let mut menu = Menu {
+            vehicle_index: 200,
+            ..Default::default()
+        };
+        menu.choose_vehicle_option(crate::picker::Kind::VehicleCategory, 2);
+        assert_eq!(menu.vehicle_index, 0);
+        let choices = menu.vehicle_choices();
+        assert!(!choices.is_empty());
+        assert!(choices.iter().all(|entry| entry.3 == 1));
+        menu.open_picker(crate::picker::Kind::VehicleModel);
+        assert_eq!(menu.picker.as_ref().unwrap().choices.len(), choices.len());
+        menu.cancel_confirmation();
+        assert!(menu.picker.is_none());
+    }
+
     #[test]
     fn saved_location_quick_action_requires_confirmation_before_dispatch() {
         let place = gtavi_core::model::SavedPlace {

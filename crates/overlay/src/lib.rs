@@ -1,8 +1,12 @@
 //! DirectComposition surface and Rust-rendered trainer menu.
 mod confirmation;
 mod menu;
+mod picker;
+mod prompts;
 mod quick_actions;
+mod selection;
 mod surface;
+mod weather;
 use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 use gtavi_core::{Result, model::ViewState};
 pub use menu::{Command, Navigation};

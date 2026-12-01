@@ -52,7 +52,10 @@ struct NavigationRepeat {
 
 impl NavigationRepeat {
     fn sample(&mut self, buttons: u16) -> Navigation {
-        let now = Instant::now();
+        self.sample_at(buttons, Instant::now())
+    }
+
+    fn sample_at(&mut self, buttons: u16, now: Instant) -> Navigation {
         let changed = buttons != self.previous;
         let repeat = self.next_repeat.is_some_and(|deadline| now >= deadline);
         let direction = buttons & 15;
@@ -64,9 +67,9 @@ impl NavigationRepeat {
             0
         };
         if changed {
-            self.next_repeat = Some(now + Duration::from_millis(350));
+            self.next_repeat = Some(now + Duration::from_millis(275));
         } else if repeat {
-            self.next_repeat = Some(now + Duration::from_millis(100));
+            self.next_repeat = Some(now + Duration::from_millis(50));
         }
         self.previous = buttons;
         Navigation {
@@ -76,6 +79,7 @@ impl NavigationRepeat {
             back: emitted & 32 != 0,
             add_quick: emitted & 64 != 0,
             remove_quick: emitted & 128 != 0,
+            controller: false,
         }
     }
 }
@@ -305,7 +309,8 @@ impl MenuWindow {
                     nav_buttons |= mask;
                 }
             }
-            let navigation = self.navigation.sample(nav_buttons);
+            let mut navigation = self.navigation.sample(nav_buttons);
+            navigation.controller = buttons != 0;
             let mut view = features::view();
             view.assist_bits = self.controller_bits();
             if let Some(overlay) = &mut self.overlay {
@@ -471,5 +476,43 @@ unsafe fn apply_glass(window: HWND, width: i32, height: i32, scale: f32) {
             };
             apply(window, &data);
         }
+    }
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::*;
+
+    #[test]
+    fn directions_repeat_but_actions_require_a_new_press() {
+        let start = Instant::now();
+        let mut input = NavigationRepeat::default();
+        assert_eq!(input.sample_at(2, start).vertical, 1);
+        assert_eq!(
+            input
+                .sample_at(2, start + Duration::from_millis(274))
+                .vertical,
+            0
+        );
+        assert_eq!(
+            input
+                .sample_at(2, start + Duration::from_millis(275))
+                .vertical,
+            1
+        );
+        assert_eq!(
+            input
+                .sample_at(2, start + Duration::from_millis(325))
+                .vertical,
+            1
+        );
+        assert!(
+            input
+                .sample_at(16, start + Duration::from_millis(326))
+                .select
+        );
+        assert!(!input.sample_at(16, start + Duration::from_secs(1)).select);
+        input.sample_at(0, start + Duration::from_secs(2));
+        assert!(input.sample_at(16, start + Duration::from_secs(3)).select);
     }
 }

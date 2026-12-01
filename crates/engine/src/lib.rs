@@ -9,3 +9,5 @@ mod lifecycle;
 mod platform;
 
 mod layout;
+
+mod native_stub;

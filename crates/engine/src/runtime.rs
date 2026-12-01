@@ -79,10 +79,9 @@ impl GameApi {
         let mut handlers = HashMap::new();
         for &(hash, rva) in HANDLERS {
             let address = base + rva as usize;
-            if address >= text.0 && address + 128 <= text.0 + text.1 {
+            if address >= text.0 && address < text.0 + text.1 {
                 let start = address - text.0;
-                let literal = hash.to_le_bytes();
-                if code[start..start + 128].windows(8).any(|v| v == literal) {
+                if crate::native_stub::identifies(&code, start, hash) {
                     handlers.insert(hash, address);
                 }
             }

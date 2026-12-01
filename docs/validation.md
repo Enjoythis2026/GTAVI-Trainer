@@ -40,3 +40,12 @@ and persistence, progression, water/terrain teleportation, world overrides,
 controller input blocking, and restoration when unloading.
 
 Previously observed C++ behavior is not counted as a passing Rust gameplay test.
+
+## Post-release fixes (local gameplay build)
+
+All 28 tests pass, with strict Clippy and formatting checks. Additional regression
+coverage includes handler IDs beyond the former 128-byte scan, invalid branch
+targets, navigation repeat, mouse jitter, weather names and dependent vehicle
+selection. A live reload reports 6,818 verified handlers, with no recurrence of
+the current-vehicle lookup error after reload. This validates attachment and
+handler discovery; full gameplay action validation is still pending.

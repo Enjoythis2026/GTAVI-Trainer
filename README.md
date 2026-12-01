@@ -26,6 +26,12 @@ registration in the resource controller. Short taps and held keys are handled;
 holding the key does not repeatedly toggle the menu. The game or menu must have
 focus. Remote-control software must forward the key to the game PC.
 
+Vehicle spawning uses separate **Category** and **Vehicle** dropdowns. Choosing a
+category filters the vehicle dropdown and resets its selection. D-pad Up/Down
+moves through choices, Left/Right pages through longer lists, A chooses and B
+cancels. Search narrows the vehicle choices further. Select **Spawn selected
+vehicle** to spawn, or press X on that action to pin the chosen model.
+
 For numeric rows, click the right arrow to increase, the left side of the value
 to decrease, or the row label to apply. Right click also increases a value.
 
