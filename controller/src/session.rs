@@ -283,7 +283,7 @@ impl GameSession {
         } else {
             &initial.health
         };
-        if first.value >= first.cap {
+        if !first.needs_refill() {
             return Ok(false);
         }
         let h = unsafe {
@@ -376,6 +376,54 @@ impl GameSession {
                 || n != 4
             {
                 return Err(os_error("Refill write"));
+            }
+            changed = true;
+        }
+        // Refresh the aggregate only after reading the authoritative records back.
+        // Use their current sum, rather than assuming no damage occurred during the refill.
+        let refreshed = self.snapshot()?;
+        let current = if resource == ResourceKind::Stamina {
+            &refreshed.stamina
+        } else {
+            &refreshed.health
+        };
+        if refreshed.owner != initial.owner
+            || refreshed.handle != initial.handle
+            || !current.same_layout(first)
+            || refreshed.health.value <= 0.
+        {
+            return Err("Player or resource layout changed; display refresh stopped".into());
+        }
+        if current.cached != current.value {
+            let address = current.address + 0x40;
+            let mut region: MEMORY_BASIC_INFORMATION = unsafe { zeroed() };
+            if unsafe {
+                VirtualQueryEx(
+                    self.handle.0,
+                    address as *const c_void,
+                    &mut region,
+                    size_of::<MEMORY_BASIC_INFORMATION>(),
+                )
+            } == 0
+                || region.State != MEM_COMMIT
+                || region.Protect & PAGE_GUARD != 0
+                || !matches!(region.Protect & 255, PAGE_READWRITE | PAGE_WRITECOPY)
+            {
+                return Err("Resource display cache is not writable".into());
+            }
+            let mut written = 0;
+            if unsafe {
+                WriteProcessMemory(
+                    h.0,
+                    address as *const c_void,
+                    &current.value as *const f32 as *const c_void,
+                    4,
+                    &mut written,
+                )
+            } == 0
+                || written != 4
+            {
+                return Err(os_error("Resource display refresh"));
             }
             changed = true;
         }

@@ -3,10 +3,14 @@
 A Windows x64 single-player trainer written in Rust, with a controller-friendly
 menu, guarded resource editing, and a build-specific game adapter.
 
-**Version 1.0.2 is a preview of the Rust rewrite.** All 34 tests pass, including
+**Version 1.0.2 is a preview of the Rust rewrite.** All 35 tests pass, including
 repeated attachment/shutdown checks in an isolated host. The updated menu and
 weapon acquisition have been checked in-game; full gameplay regression testing
 and protection/restoration checks remain pending.
+
+**Known limitation:** vehicle damage protection is incomplete. The latest gameplay
+report still shows bumper damage with protection enabled. Repair vehicle works;
+full collision and body-part protection remain under investigation.
 
 ## Open the menu
 

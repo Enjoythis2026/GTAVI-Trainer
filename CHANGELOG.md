@@ -2,6 +2,12 @@
 
 ## 1.0.2 — 2026-12-01
 
+- Known limitation: bumpers can still take damage with vehicle protection enabled.
+  This release does not claim complete collision or body-part protection.
+
+- Refresh the displayed health/stamina aggregate from verified underlying records
+  after refilling, including when the resource is full but its display is stale.
+
 - Include the menu sender in resource-controller messages so health/stamina
   refills and continuous resource toggles are accepted by the bound controller.
 

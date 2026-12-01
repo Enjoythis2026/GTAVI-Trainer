@@ -26,6 +26,22 @@ pub struct ResourceState {
     pub records: Vec<ResourceRecord>,
 }
 
+impl ResourceState {
+    pub fn needs_refill(&self) -> bool {
+        self.value < self.cap || self.cached != self.value
+    }
+
+    pub fn same_layout(&self, other: &Self) -> bool {
+        self.address == other.address
+            && self.array == other.array
+            && self.cap == other.cap
+            && self.records.len() == other.records.len()
+            && self.records.iter().zip(&other.records).all(|(a, b)| {
+                a.address == b.address && a.id == b.id && a.seed == b.seed && a.cap == b.cap
+            })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PlayerResources {
     pub owner: usize,
@@ -261,5 +277,29 @@ mod tests {
         resource.records[3].id = 11;
         resource.records[3].cap = 18.;
         assert!(validate_stamina(&resource).is_err());
+    }
+    #[test]
+    fn full_resource_with_stale_display_still_requires_refresh() {
+        let mut state = ResourceState {
+            address: 16,
+            array: 128,
+            value: 170.,
+            cap: 170.,
+            cached: 85.,
+            records: vec![ResourceRecord {
+                address: 128,
+                id: 1,
+                seed: 7,
+                value: 170.,
+                cap: 170.,
+            }],
+        };
+        assert!(state.needs_refill());
+        let before = state.clone();
+        state.cached = 170.;
+        assert!(!state.needs_refill());
+        assert!(state.same_layout(&before));
+        state.records[0].seed = 8;
+        assert!(!state.same_layout(&before));
     }
 }

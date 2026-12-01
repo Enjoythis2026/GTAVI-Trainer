@@ -90,3 +90,20 @@ rejected because the menu supplied a null sender while the controller requires
 the bound menu window. The request now carries that HWND and checks posting
 errors. A Windows message-queue regression test verifies the actual transmitted
 sender; refill controls are disabled until resources are ready. All 34 tests pass.
+
+### Published 1.0.2 validation
+
+All 35 tests pass, along with formatting and strict Clippy checks. The release
+ZIP passed its integrity check; its three binaries match the release output,
+and the companion SHA-256 matches the archive.
+
+A live refill raised the authoritative health records from 85 to 170/170.
+The display aggregate remained at 85, so the controller now refreshes it from
+freshly read records after validating the player and resource layout. A regression
+test covers a full resource with a stale display cache. Live confirmation of
+that display refresh remains pending.
+
+The user confirmed player invincibility works and narrowed the remaining vehicle
+damage report to the bumper. Vehicle protection is incomplete; setting and reading
+back its general flag does not prove body-part or collision immunity. No speculative
+bumper flag changes are included. Repair vehicle was reported working.
