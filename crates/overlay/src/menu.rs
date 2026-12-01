@@ -514,12 +514,14 @@ impl Menu {
             row.enabled = state.assist_bits & 0x100 != 0;
             rows.push(row);
         }
-        rows.push(Row::new(
+        let mut refill = Row::new(
             "Refill health & stamina",
             "",
             "Restore both resources once.",
             Effect::Command(Command::Resource(3)),
-        ));
+        );
+        refill.enabled = state.assist_bits & 0x100 != 0;
+        rows.push(refill);
         action!(
             rows,
             "Restore armour",
@@ -1785,7 +1787,7 @@ mod tests {
             if matches!(row.effect, Effect::Command(Command::Game(_))) {
                 assert!(!row.enabled);
             }
-            if matches!(row.effect, Effect::Command(Command::Resource(1 | 2))) {
+            if matches!(row.effect, Effect::Command(Command::Resource(1..=3))) {
                 assert!(!row.enabled);
             }
         }

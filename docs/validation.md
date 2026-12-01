@@ -81,3 +81,12 @@ validated image implementation sets the shared flag and invokes extra vehicle
 state handling. Applying and restoring protection are checked by reading the
 flag back. This candidate was reattached for a user collision test; the result
 is pending and flag verification alone does not establish collision immunity.
+
+
+### Resource message correction
+
+The user confirmed player invincibility works. Health/stamina requests were
+rejected because the menu supplied a null sender while the controller requires
+the bound menu window. The request now carries that HWND and checks posting
+errors. A Windows message-queue regression test verifies the actual transmitted
+sender; refill controls are disabled until resources are ready. All 34 tests pass.

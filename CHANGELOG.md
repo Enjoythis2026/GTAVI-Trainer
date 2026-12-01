@@ -2,6 +2,9 @@
 
 ## 1.0.2 — 2026-12-01
 
+- Include the menu sender in resource-controller messages so health/stamina
+  refills and continuous resource toggles are accepted by the bound controller.
+
 - Build and test from a fresh staging directory, allowing packaging while an
   existing trainer DLL is loaded in the game.
 

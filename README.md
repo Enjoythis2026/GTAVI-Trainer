@@ -3,7 +3,7 @@
 A Windows x64 single-player trainer written in Rust, with a controller-friendly
 menu, guarded resource editing, and a build-specific game adapter.
 
-**Version 1.0.2 is a preview of the Rust rewrite.** All 33 tests pass, including
+**Version 1.0.2 is a preview of the Rust rewrite.** All 34 tests pass, including
 repeated attachment/shutdown checks in an isolated host. The updated menu and
 weapon acquisition have been checked in-game; full gameplay regression testing
 and protection/restoration checks remain pending.

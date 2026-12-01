@@ -218,13 +218,12 @@ impl MenuWindow {
                 if self.controller_bits() & 0x100 == 0 {
                     features::report("Resource controller is not ready");
                 } else {
-                    unsafe {
-                        PostMessageW(
-                            CONTROLLER.load(Ordering::Acquire) as HWND,
-                            RESOURCE_MESSAGE,
-                            id,
-                            0,
-                        );
+                    if let Err(error) = post_resource_request(
+                        CONTROLLER.load(Ordering::Acquire) as HWND,
+                        self.window,
+                        id,
+                    ) {
+                        features::report(error);
                     }
                 }
             }
@@ -338,6 +337,20 @@ impl Drop for MenuWindow {
             UnregisterClassW(win::wide(MENU_CLASS).as_ptr(), self.module);
         }
     }
+}
+
+fn post_resource_request(controller: HWND, sender: HWND, action: usize) -> Result<()> {
+    if controller.is_null() || sender.is_null() || !(1..=3).contains(&action) {
+        return Err("Resource request has no valid controller or sender".into());
+    }
+    // The controller accepts requests only from its bound menu window.
+    if unsafe { PostMessageW(controller, RESOURCE_MESSAGE, action, sender as isize) } == 0 {
+        return Err(format!(
+            "Could not send resource request: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(())
 }
 
 fn protocol_command(id: usize, value: isize) -> isize {
@@ -514,5 +527,40 @@ mod navigation_tests {
         assert!(!input.sample_at(16, start + Duration::from_secs(1)).select);
         input.sample_at(0, start + Duration::from_secs(2));
         assert!(input.sample_at(16, start + Duration::from_secs(3)).select);
+    }
+    #[test]
+    fn resource_request_preserves_the_menu_sender_in_the_windows_message() {
+        unsafe {
+            let window = CreateWindowExW(
+                0,
+                win::wide("STATIC").as_ptr(),
+                null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                null_mut(),
+                null_mut(),
+                null(),
+            );
+            assert!(!window.is_null());
+            let sender = window;
+            assert!(post_resource_request(window, null_mut(), 3).is_err());
+            post_resource_request(window, sender, 3).unwrap();
+            let mut message: MSG = std::mem::zeroed();
+            let received = PeekMessageW(
+                &mut message,
+                window,
+                RESOURCE_MESSAGE,
+                RESOURCE_MESSAGE,
+                PM_REMOVE,
+            );
+            DestroyWindow(window);
+            assert_ne!(received, 0);
+            assert_eq!(message.wParam, 3);
+            assert_eq!(message.lParam, sender as isize);
+        }
     }
 }
