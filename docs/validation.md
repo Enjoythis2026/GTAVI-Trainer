@@ -1,4 +1,4 @@
-# Validation — 1.0.2
+# Validation — 1.0.3
 
 ## Automated checks
 
@@ -107,3 +107,22 @@ The user confirmed player invincibility works and narrowed the remaining vehicle
 damage report to the bumper. Vehicle protection is incomplete; setting and reading
 back its general flag does not prove body-part or collision immunity. No speculative
 bumper flag changes are included. Repair vehicle was reported working.
+
+## 1.0.3 input and resource validation
+
+The input sampler runs separately from DirectComposition rendering. Four tests
+cover two taps during a stalled render, repeat backlog prevention, focus loss,
+and releasing the opening chord without an accidental navigation step. The
+previous repeat test is superseded by this coverage. All 38 tests pass, including
+isolated repeated attach/detach, formatting and strict Clippy checks.
+
+The active game had been loading an older staging package. Its resource controller
+reported ready, and the current source could read health and stamina, but that
+older DLL predated the sender fix. Both components were replaced together.
+
+The user confirmed that refill, both keep-full options, and short D-pad/A taps now
+work. A subsequent read showed health 170/170 with cache 170, stamina
+40.800003/40.800003 with matching cache, and readiness plus both continuous
+refill bits enabled. This confirms this session's resource and input behavior;
+it is not an exhaustive gameplay or latency benchmark. Vehicle bumper protection
+remains incomplete.

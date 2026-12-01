@@ -44,7 +44,7 @@ pub fn command(window: HWND, command: usize, value: isize) -> Result<usize, Stri
             command,
             value,
             SMTO_ABORTIFHUNG | SMTO_BLOCK,
-            30,
+            250,
             &mut result,
         ) == 0
         {

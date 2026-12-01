@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.3 — 2026-12-01
+
+- Capture keyboard and controller input independently of menu rendering so short
+  presses survive GPU stalls. Preserve distinct taps and bound held-button repeats.
+- Avoid blocking the menu message loop when presentation is temporarily busy.
+- Cache the connected controller and probe disconnected slots periodically.
+- Discard pending input on focus loss and prevent the opening chord from moving
+  the selection when its shoulder buttons are released first.
+- Allow a bounded 250 ms controller handshake instead of 30 ms under load.
+- Confirm health/stamina refill and both keep-full options in gameplay with the
+  matching controller and DLL. Authoritative health and its display cache both
+  reached 170/170; both continuous options were enabled.
+- Document upgrading the complete package instead of launching old staging copies.
+- All 38 tests, formatting and strict Clippy checks pass. The bumper-damage
+  limitation remains unresolved.
+
 ## 1.0.2 — 2026-12-01
 
 - Known limitation: bumpers can still take damage with vehicle protection enabled.

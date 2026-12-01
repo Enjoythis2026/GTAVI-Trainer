@@ -3,14 +3,23 @@
 A Windows x64 single-player trainer written in Rust, with a controller-friendly
 menu, guarded resource editing, and a build-specific game adapter.
 
-**Version 1.0.2 is a preview of the Rust rewrite.** All 35 tests pass, including
-repeated attachment/shutdown checks in an isolated host. The updated menu and
-weapon acquisition have been checked in-game; full gameplay regression testing
-and protection/restoration checks remain pending.
+**Version 1.0.3 is a preview of the Rust rewrite.** All 38 tests pass, including
+repeated attachment/shutdown checks in an isolated host. Health/stamina refills,
+both continuous refill options, and short controller taps have been confirmed
+in gameplay. Broader gameplay regression and protection/restoration checks remain
+pending.
 
 **Known limitation:** vehicle damage protection is incomplete. The latest gameplay
 report still shows bumper damage with protection enabled. Repair vehicle works;
 full collision and body-part protection remain under investigation.
+
+## Upgrading
+
+Extract the new package into a fresh folder and keep all three binaries together.
+Restart the game and close any older trainer controller before launching
+`gtavi-trainer.exe` from the new folder. Update shortcuts that still point to an
+older extracted or staging folder; mixing versions can leave resource controls
+unavailable.
 
 ## Open the menu
 
@@ -107,7 +116,7 @@ Lua scripting has been removed. The source tree contains no project-owned C or
 C++ implementation. MinHook remains a third-party **C** dependency used by its
 Rust wrapper; this is not a dependency-free or pure-Rust binary.
 
-## Build 1.0.2
+## Build 1.0.3
 
 Requirements: Windows x64, Rust 1.98.1 MSVC (pinned in `rust-toolchain.toml`), the Visual Studio Build
 Tools C/C++ workload, Windows SDK, CMake (for the MinHook dependency), and PowerShell.
@@ -121,7 +130,7 @@ checks formatting, runs Clippy with warnings denied, builds release binaries,
 runs unit and isolated integration tests, and packages:
 
 ```text
-%LOCALAPPDATA%\GTAVI Trainer\build\GTAVI-Trainer-1.0.2-windows-x64.zip
+%LOCALAPPDATA%\GTAVI Trainer\build\GTAVI-Trainer-1.0.3-windows-x64.zip
 ```
 
 A SHA-256 file is written beside the archive. Build outputs stay outside the

@@ -94,6 +94,12 @@ impl Surface {
         }
         self.renderer
             .render(&self.context, &self.render_target, context, output)?;
-        unsafe { self.swap_chain.Present(0, DXGI_PRESENT(0)).ok() }
+        // A busy game GPU must not hold the menu's Windows message loop hostage.
+        let result = unsafe { self.swap_chain.Present(0, DXGI_PRESENT_DO_NOT_WAIT) };
+        if result == DXGI_ERROR_WAS_STILL_DRAWING {
+            Ok(())
+        } else {
+            result.ok()
+        }
     }
 }

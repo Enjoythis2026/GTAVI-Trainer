@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "gtavi-core"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -251,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "gtavi-native"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "gtavi-core",
  "gtavi-overlay",
@@ -261,14 +261,14 @@ dependencies = [
 
 [[package]]
 name = "gtavi-native-cli"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "gtavi-core",
 ]
 
 [[package]]
 name = "gtavi-overlay"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "egui",
  "egui-directx11",
@@ -280,7 +280,7 @@ dependencies = [
 
 [[package]]
 name = "gtavi-trainer"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "windows-sys",
 ]

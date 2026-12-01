@@ -1,18 +1,19 @@
 //! Window ownership, input routing and the controller message protocol.
-use crate::{features, input_gate::InputGate, runtime};
+use crate::{
+    features,
+    input_gate::InputGate,
+    menu_input::{InputCapture, InputEvent},
+    runtime,
+};
 use gtavi_core::{
     ASSIST_PROPERTY, CONTROLLER_CLASS, MENU_CLASS, Result,
     Win32::{
         Foundation::*,
         Graphics::Gdi::*,
         System::LibraryLoader::*,
-        UI::{
-            HiDpi::*,
-            Input::{KeyboardAndMouse::*, XboxController::*},
-            WindowsAndMessaging::*,
-        },
+        UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
     },
-    model::{Action, Assist, ShortcutLatch},
+    model::{Action, Assist},
     win,
 };
 use gtavi_overlay::{Command, Navigation, Overlay};
@@ -23,7 +24,6 @@ use std::{
         Mutex,
         atomic::{AtomicI8, AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
 };
 
 const CONTROL_MESSAGE: u32 = WM_APP + 40;
@@ -38,50 +38,9 @@ pub struct MenuWindow {
     overlay: Option<Overlay>,
     visible: bool,
     pub stopping: bool,
-    shortcuts: ShortcutLatch,
-    navigation: NavigationRepeat,
+    input: Option<InputCapture>,
     module: HMODULE,
     scale: f32,
-}
-
-#[derive(Default)]
-struct NavigationRepeat {
-    previous: u16,
-    next_repeat: Option<Instant>,
-}
-
-impl NavigationRepeat {
-    fn sample(&mut self, buttons: u16) -> Navigation {
-        self.sample_at(buttons, Instant::now())
-    }
-
-    fn sample_at(&mut self, buttons: u16, now: Instant) -> Navigation {
-        let changed = buttons != self.previous;
-        let repeat = self.next_repeat.is_some_and(|deadline| now >= deadline);
-        let direction = buttons & 15;
-        let emitted = if changed {
-            buttons & !self.previous
-        } else if repeat {
-            direction
-        } else {
-            0
-        };
-        if changed {
-            self.next_repeat = Some(now + Duration::from_millis(220));
-        } else if repeat {
-            self.next_repeat = Some(now + Duration::from_millis(50));
-        }
-        self.previous = buttons;
-        Navigation {
-            vertical: i32::from(emitted & 2 != 0) - i32::from(emitted & 1 != 0),
-            horizontal: i32::from(emitted & 8 != 0) - i32::from(emitted & 4 != 0),
-            select: emitted & 16 != 0,
-            back: emitted & 32 != 0,
-            add_quick: emitted & 64 != 0,
-            remove_quick: emitted & 128 != 0,
-            controller: false,
-        }
-    }
 }
 
 impl MenuWindow {
@@ -92,8 +51,7 @@ impl MenuWindow {
             overlay: None,
             visible: false,
             stopping: false,
-            shortcuts: ShortcutLatch::default(),
-            navigation: NavigationRepeat::default(),
+            input: None,
             module,
             scale: 1.,
         });
@@ -143,6 +101,7 @@ impl MenuWindow {
             result.overlay = Some(Overlay::new(result.window as usize, result.scale)?);
             apply_glass(result.window, width, height, result.scale);
         }
+        result.input = Some(InputCapture::start(game as usize, result.window as usize)?);
         Ok(result)
     }
 
@@ -155,6 +114,9 @@ impl MenuWindow {
             });
         }
         self.visible = visible;
+        if let Some(input) = &self.input {
+            input.set_visible(visible);
+        }
         features::MENU_OPEN.store(visible, Ordering::Release);
         InputGate::block(visible);
         unsafe {
@@ -263,53 +225,21 @@ impl MenuWindow {
                 self.stopping = true;
                 return Ok(());
             }
-            let mut state: XINPUT_STATE = std::mem::zeroed();
-            let mut buttons = 0;
-            for index in 0..4 {
-                if XInputGetState(index, &mut state) == 0 {
-                    buttons = state.Gamepad.wButtons;
-                    break;
+            let mut navigation = Navigation::default();
+            if let Some(event) = self.input.as_ref().and_then(InputCapture::next) {
+                match event {
+                    InputEvent::ToggleMenu => self.set_visible(!self.visible),
+                    InputEvent::Navigate(event) if self.visible => navigation = event,
+                    _ => {}
                 }
             }
-            let chord = buttons
-                & (XINPUT_GAMEPAD_LEFT_SHOULDER
-                    | XINPUT_GAMEPAD_RIGHT_SHOULDER
-                    | XINPUT_GAMEPAD_DPAD_DOWN)
-                == (XINPUT_GAMEPAD_LEFT_SHOULDER
-                    | XINPUT_GAMEPAD_RIGHT_SHOULDER
-                    | XINPUT_GAMEPAD_DPAD_DOWN);
-            let focused = self.focused();
-            if self
-                .shortcuts
-                .update(focused, GetAsyncKeyState(VK_INSERT as i32) != 0, chord)
-            {
-                self.set_visible(!self.visible);
-            }
-            if !focused && self.visible {
+            if !self.focused() && self.visible {
                 self.set_visible(false);
             }
             if !self.visible {
-                self.navigation.sample(0);
                 return Ok(());
             }
             self.position();
-            let mut nav_buttons = 0;
-            for (key, pad, mask) in [
-                (VK_UP, XINPUT_GAMEPAD_DPAD_UP, 1),
-                (VK_DOWN, XINPUT_GAMEPAD_DPAD_DOWN, 2),
-                (VK_LEFT, XINPUT_GAMEPAD_DPAD_LEFT, 4),
-                (VK_RIGHT, XINPUT_GAMEPAD_DPAD_RIGHT, 8),
-                (VK_RETURN, XINPUT_GAMEPAD_A, 16),
-                (VK_ESCAPE, XINPUT_GAMEPAD_B, 32),
-                (0x58, XINPUT_GAMEPAD_X, 64),
-                (0x59, XINPUT_GAMEPAD_Y, 128),
-            ] {
-                if GetAsyncKeyState(key as i32) != 0 || (!chord && buttons & pad != 0) {
-                    nav_buttons |= mask;
-                }
-            }
-            let mut navigation = self.navigation.sample(nav_buttons);
-            navigation.controller = buttons != 0;
             let mut view = features::view();
             view.assist_bits = self.controller_bits();
             if let Some(overlay) = &mut self.overlay {
@@ -329,6 +259,7 @@ impl MenuWindow {
 impl Drop for MenuWindow {
     fn drop(&mut self) {
         self.set_visible(false);
+        self.input.take();
         self.overlay.take();
         unsafe {
             if !self.window.is_null() {
@@ -496,38 +427,6 @@ unsafe fn apply_glass(window: HWND, width: i32, height: i32, scale: f32) {
 mod navigation_tests {
     use super::*;
 
-    #[test]
-    fn directions_repeat_but_actions_require_a_new_press() {
-        let start = Instant::now();
-        let mut input = NavigationRepeat::default();
-        assert_eq!(input.sample_at(2, start).vertical, 1);
-        assert_eq!(
-            input
-                .sample_at(2, start + Duration::from_millis(219))
-                .vertical,
-            0
-        );
-        assert_eq!(
-            input
-                .sample_at(2, start + Duration::from_millis(220))
-                .vertical,
-            1
-        );
-        assert_eq!(
-            input
-                .sample_at(2, start + Duration::from_millis(270))
-                .vertical,
-            1
-        );
-        assert!(
-            input
-                .sample_at(16, start + Duration::from_millis(271))
-                .select
-        );
-        assert!(!input.sample_at(16, start + Duration::from_secs(1)).select);
-        input.sample_at(0, start + Duration::from_secs(2));
-        assert!(input.sample_at(16, start + Duration::from_secs(3)).select);
-    }
     #[test]
     fn resource_request_preserves_the_menu_sender_in_the_windows_message() {
         unsafe {

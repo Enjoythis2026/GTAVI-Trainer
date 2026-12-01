@@ -6,6 +6,7 @@ mod profile;
 mod runtime;
 
 mod lifecycle;
+mod menu_input;
 mod platform;
 
 mod layout;
