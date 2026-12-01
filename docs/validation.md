@@ -1,0 +1,42 @@
+# Validation — 1.0.1
+
+## Automated checks
+
+The build script runs formatting, strict Clippy, the Rust unit suite and an
+isolated Windows integration test. Tests cover:
+
+- Native argument, inventory-request and vehicle-request layouts.
+- Encoded health/stamina records and optional upgrade layouts.
+- Rejection of unknown resource records and unavailable readiness state.
+- Focus-gated shortcut edges and held-key behavior.
+- Terrain/water surface selection.
+- Menu back navigation, disabled actions and vehicle catalog filtering.
+- Quick Action serialization, duplicate rejection and current toggle/location resolution.
+- Confirmation cancellation, exactly-once teleport dispatch and retained shortcuts on cancel.
+- Canonical executable-path matching.
+- Two DLL attach/detach cycles without terminating the isolated host.
+- Rejection of gameplay commands when the supported game image is absent.
+
+The test host is a small Rust Win32 window with no game runtime. Successful
+attachment tests prove lifecycle behavior, not correctness of game addresses.
+
+## Visual check
+
+The isolated host was inspected at the current Windows scaling. Insert opened
+and closed the menu. Mouse selection and Back navigation worked. The scaling
+mismatch found during the check was corrected; the final panel and footer fit
+inside the rounded window. The removal prompt was inspected visually, and Cancel
+kept the selected shortcut. Keyboard navigation also captures brief taps between
+render frames. X added a vehicle action, the action survived detach/reattach,
+and Y plus explicit confirmation removed it. The test shortcut was removed
+after verification; the original four shortcuts remain.
+
+## Still required in gameplay
+
+The game was not running during the final rewrite validation. This build has not
+been injected into a gameplay session. Before treating it as a stable release,
+verify resource refills, movement, vehicle and weapon creation, money spending
+and persistence, progression, water/terrain teleportation, world overrides,
+controller input blocking, and restoration when unloading.
+
+Previously observed C++ behavior is not counted as a passing Rust gameplay test.

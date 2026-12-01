@@ -1,0 +1,12 @@
+[package]
+name = "gtavi-native"
+version = "1.0.1"
+edition = "2024"
+license = "MIT"
+[lib]
+crate-type = ["cdylib", "rlib"]
+[dependencies]
+gtavi-core = { path = "../core" }
+gtavi-overlay = { path = "../overlay" }
+minhook = "0.9"
+serde_json = "1"

@@ -1,0 +1,6 @@
+[workspace]
+members = ["controller", "crates/core", "crates/engine", "crates/overlay", "crates/loader"]
+resolver = "3"
+
+[profile.release]
+opt-level = 2

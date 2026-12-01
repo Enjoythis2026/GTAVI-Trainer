@@ -1,0 +1,7 @@
+[package]
+name = "gtavi-native-cli"
+version = "1.0.1"
+edition = "2024"
+license = "MIT"
+[dependencies]
+gtavi-core = { path = "../core" }
