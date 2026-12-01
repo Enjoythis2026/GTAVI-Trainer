@@ -40,37 +40,37 @@ pub fn navigation(painter: &Painter, origin: Pos2, color: Color32) {
     labeled_button(painter, origin + Vec2::new(250., 0.), "B", "Back", color);
 }
 
-pub fn toggle(painter: &Painter, rect: Rect, checked: bool, enabled: bool) {
-    let track = Rect::from_center_size(rect.center(), Vec2::new(32., 15.));
+pub fn toggle(painter: &Painter, rect: Rect, checked: bool, enabled: bool, selected: bool) {
+    let opacity = if enabled { 1. } else { 0.4 };
+    let track = Rect::from_center_size(rect.center(), Vec2::new(35., 16.));
     let tint = if checked {
-        Color32::from_rgb(239, 139, 183)
+        Color32::from_rgb(247, 130, 180)
     } else {
-        Color32::from_rgb(108, 105, 124)
-    };
-    let tint = if enabled {
-        tint
+        Color32::from_rgb(143, 123, 153)
+    }
+    .gamma_multiply(opacity);
+    let outline = if selected {
+        Color32::from_rgb(43, 35, 49)
     } else {
-        tint.gamma_multiply(0.5)
-    };
+        Color32::from_rgb(192, 178, 200)
+    }
+    .gamma_multiply(opacity);
     painter.rect_filled(track, 8, tint);
-    painter.rect_stroke(
-        track,
-        8,
-        Stroke::new(1., Color32::from_white_alpha(90)),
-        egui::StrokeKind::Inside,
-    );
+    painter.rect_stroke(track, 8, Stroke::new(1., outline), egui::StrokeKind::Inside);
     let x = if checked {
         track.right() - 8.
     } else {
         track.left() + 8.
     };
+    let center = Pos2::new(x, track.center().y);
     painter.circle_filled(
-        Pos2::new(x, track.center().y),
-        5.5,
-        if enabled {
-            Color32::WHITE
-        } else {
-            Color32::from_gray(155)
-        },
+        center,
+        6.,
+        Color32::from_rgb(239, 240, 244).gamma_multiply(opacity),
+    );
+    painter.circle_stroke(
+        center,
+        6.,
+        Stroke::new(1., Color32::from_rgb(46, 39, 51).gamma_multiply(opacity)),
     );
 }

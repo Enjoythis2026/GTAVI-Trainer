@@ -21,10 +21,18 @@ Invoke-Checked cargo (@('clippy', '--workspace', '--all-targets') + $cargoOption
 Invoke-Checked cargo (@('build', '--workspace', '--release') + $cargoOptions)
 
 $binaryDirectory = Join-Path $rustBuild 'release'
-Copy-Item -LiteralPath "$binaryDirectory\gtavi_native.dll" -Destination "$binaryDirectory\gtavi-native.dll" -Force
+# The deployed hyphenated DLL may be loaded by the game. Build, validate and
+# package a fresh copy instead of overwriting any active trainer deployment.
+$staging = Join-Path $BuildRoot ("staging-" + [guid]::NewGuid().ToString('N'))
+$testDirectory = Join-Path $staging 'test-host'
+New-Item -ItemType Directory -Path $testDirectory -Force | Out-Null
+foreach ($binary in @('gtavi-trainer.exe', 'gtavi-native-cli.exe', 'victory-gtavi-test-host.exe')) {
+    Copy-Item -LiteralPath (Join-Path $binaryDirectory $binary) -Destination $testDirectory
+}
+Copy-Item -LiteralPath "$binaryDirectory\gtavi_native.dll" -Destination "$testDirectory\gtavi-native.dll"
 $previousTestDirectory = $env:GTAVI_NATIVE_TEST_DIR
 try {
-    $env:GTAVI_NATIVE_TEST_DIR = $binaryDirectory
+    $env:GTAVI_NATIVE_TEST_DIR = $testDirectory
     Invoke-Checked cargo (@('test', '--workspace') + $cargoOptions + @('--', '--include-ignored'))
 } finally {
     $env:GTAVI_NATIVE_TEST_DIR = $previousTestDirectory
@@ -32,11 +40,10 @@ try {
 
 # Use a new staging directory so an older package cannot leave stale binaries or scripts.
 $packageName = "GTAVI-Trainer-$version-windows-x64"
-$staging = Join-Path $BuildRoot ("staging-" + [guid]::NewGuid().ToString('N'))
 $package = Join-Path $staging $packageName
 New-Item -ItemType Directory -Path $package -Force | Out-Null
 foreach ($binary in @('gtavi-trainer.exe', 'gtavi-native-cli.exe', 'gtavi-native.dll')) {
-    Copy-Item -LiteralPath (Join-Path $binaryDirectory $binary) -Destination $package
+    Copy-Item -LiteralPath (Join-Path $testDirectory $binary) -Destination $package
 }
 foreach ($document in @('README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'VERSION', 'CHANGELOG.md')) {
     Copy-Item -LiteralPath (Join-Path $sourceRoot $document) -Destination $package

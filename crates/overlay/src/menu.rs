@@ -1170,6 +1170,54 @@ impl Menu {
         rows
     }
 
+    fn slider_setting(&self, setting: Setting) -> Option<(crate::slider::Range, f32)> {
+        let (minimum, maximum, step, value) = match setting {
+            Setting::Cash => (0., 10_000_000., 1000., self.cash as f32),
+            Setting::Wanted => (0., 5., 1., self.wanted as f32),
+            Setting::WantedLimit => (0., 5., 1., self.wanted_limit as f32),
+            Setting::Speed => (1., 100., 1., self.speed),
+            Setting::Drain => (0., 10., 0.1, self.drain),
+            Setting::Recovery => (0., 10., 0.1, self.recovery),
+            Setting::Distance => (5., 30., 1., self.distance),
+            Setting::Hour => (0., 23., 1., self.hour as f32),
+            Setting::Minute => (0., 59., 1., self.minute as f32),
+            Setting::Scale => (0.1, 1., 0.05, self.scale),
+            Setting::Rank(index) => (0., 100., 1., self.ranks[index] as f32),
+            Setting::Relationship => (0., 100., 5., self.relationship as f32),
+            Setting::Character | Setting::Record => return None,
+        };
+        Some((
+            crate::slider::Range {
+                minimum,
+                maximum,
+                step,
+            },
+            value,
+        ))
+    }
+
+    fn drag_setting(&mut self, setting: Setting, fraction: f32) {
+        let Some((range, _)) = self.slider_setting(setting) else {
+            return;
+        };
+        let value = range.value_at(fraction);
+        match setting {
+            Setting::Cash => self.cash = value as i64,
+            Setting::Wanted => self.wanted = value as i32,
+            Setting::WantedLimit => self.wanted_limit = value as i32,
+            Setting::Speed => self.speed = value,
+            Setting::Drain => self.drain = value,
+            Setting::Recovery => self.recovery = value,
+            Setting::Distance => self.distance = value,
+            Setting::Hour => self.hour = value as i32,
+            Setting::Minute => self.minute = value as i32,
+            Setting::Scale => self.scale = value,
+            Setting::Rank(index) => self.ranks[index] = value as i32,
+            Setting::Relationship => self.relationship = value as i32,
+            Setting::Character | Setting::Record => {}
+        }
+    }
+
     fn change_setting(&mut self, setting: Setting, direction: i32) {
         match setting {
             Setting::Cash => {
@@ -1387,6 +1435,7 @@ impl Menu {
             if let Some(row) = rows.get(self.selected) {
                 if let Effect::Adjust(setting) = row.effect
                     && nav.horizontal != 0
+                    && row.enabled
                 {
                     self.change_setting(setting, nav.horizontal);
                 }
@@ -1420,14 +1469,55 @@ impl Menu {
             } else {
                 TEXT
             };
-            ui.painter().text(
-                rect.left_center() + Vec2::new(10., 0.),
-                egui::Align2::LEFT_CENTER,
-                &row.label,
-                FontId::proportional(16.),
-                color,
-            );
-            if row.value == "ON" || row.value == "OFF" {
+            let slider = match row.effect {
+                Effect::Adjust(setting) => self
+                    .slider_setting(setting)
+                    .map(|(range, value)| (setting, range, value)),
+                _ => None,
+            };
+            let label_right = if slider.is_some() {
+                crate::slider::track(rect).left() - 10.
+            } else if row.value == "ON" || row.value == "OFF" {
+                rect.right() - 88.
+            } else {
+                rect.right() - 10.
+            };
+            ui.painter()
+                .with_clip_rect(Rect::from_min_max(
+                    rect.min,
+                    Pos2::new(label_right, rect.bottom()),
+                ))
+                .text(
+                    rect.left_center() + Vec2::new(10., 0.),
+                    egui::Align2::LEFT_CENTER,
+                    &row.label,
+                    FontId::proportional(16.),
+                    color,
+                );
+            if let Some((_, range, value)) = slider {
+                crate::slider::draw(
+                    ui.painter(),
+                    crate::slider::track(rect),
+                    range.fraction(value),
+                    selected,
+                    row.enabled,
+                );
+                ui.painter().text(
+                    rect.right_center() - Vec2::new(10., 0.),
+                    egui::Align2::RIGHT_CENTER,
+                    row.value
+                        .trim_matches(|c: char| c == '‹' || c == '›' || c.is_whitespace()),
+                    FontId::proportional(14.),
+                    color,
+                );
+            } else if row.value == "ON" || row.value == "OFF" {
+                ui.painter().text(
+                    rect.right_center() - Vec2::new(52., 0.),
+                    egui::Align2::RIGHT_CENTER,
+                    if row.value == "ON" { "On" } else { "Off" },
+                    FontId::proportional(14.),
+                    color,
+                );
                 crate::prompts::toggle(
                     ui.painter(),
                     Rect::from_center_size(
@@ -1436,6 +1526,7 @@ impl Menu {
                     ),
                     row.value == "ON",
                     row.enabled,
+                    selected,
                 );
             } else {
                 ui.painter()
@@ -1456,6 +1547,24 @@ impl Menu {
                     );
             }
             let response = ui.interact(rect, ui.id().with((self.page as u8, index)), interaction);
+            if let Some((setting, _, _)) = slider {
+                let track = crate::slider::track(rect);
+                let drag = ui.interact(
+                    track.expand2(Vec2::new(6., 11.)),
+                    ui.id().with(("slider", self.page as u8, index)),
+                    if row.enabled && !modal_open {
+                        Sense::click_and_drag()
+                    } else {
+                        Sense::hover()
+                    },
+                );
+                if (drag.clicked() || drag.dragged())
+                    && let Some(pointer) = drag.interact_pointer_pos()
+                {
+                    self.selected = index;
+                    self.drag_setting(setting, (pointer.x - track.left()) / track.width());
+                }
+            }
             if !modal_open && response.hovered() && hover_can_select {
                 self.selected = index;
             }
@@ -1463,7 +1572,11 @@ impl Menu {
                 self.selected = index;
                 if let Effect::Adjust(setting) = row.effect {
                     let pointer = response.interact_pointer_pos().unwrap_or(rect.center());
-                    if pointer.x > rect.right() - 32. {
+                    if slider.is_some() {
+                        if pointer.x < crate::slider::track(rect).left() - 6. {
+                            self.activate(row.effect.clone(), state, &mut commands);
+                        }
+                    } else if pointer.x > rect.right() - 32. {
                         self.change_setting(setting, 1);
                     } else if pointer.x > rect.right() - 120. {
                         self.change_setting(setting, -1);
@@ -1478,6 +1591,8 @@ impl Menu {
                 }
             }
             if response.secondary_clicked()
+                && row.enabled
+                && !modal_open
                 && let Effect::Adjust(setting) = row.effect
             {
                 self.change_setting(setting, 1);

@@ -3,9 +3,10 @@
 A Windows x64 single-player trainer written in Rust, with a controller-friendly
 menu, guarded resource editing, and a build-specific game adapter.
 
-**Version 1.0.1 is a preview of the Rust rewrite.** The release passes unit tests,
-repeated attachment/shutdown tests in an isolated host, and a visual menu check.
-The rewritten gameplay actions still need an in-game regression pass.
+**Version 1.0.2 is a preview of the Rust rewrite.** All 33 tests pass, including
+repeated attachment/shutdown checks in an isolated host. The updated menu and
+weapon acquisition have been checked in-game; full gameplay regression testing
+and protection/restoration checks remain pending.
 
 ## Open the menu
 
@@ -32,8 +33,13 @@ moves through choices, Left/Right pages through longer lists, A chooses and B
 cancels. Search narrows the vehicle choices further. Select **Spawn selected
 vehicle** to spawn, or press X on that action to pin the chosen model.
 
-For numeric rows, click the right arrow to increase, the left side of the value
-to decrease, or the row label to apply. Right click also increases a value.
+Weapons use the same **Category → Weapon** dropdown workflow. Choose **Add selected
+weapon** to acquire it, or press X on that action to pin that specific weapon.
+
+Numeric settings use thin pink sliders. Drag or click the track to choose a
+value, or use Left/Right for precise steps. Press A/Enter or click the row label
+to apply a setting. Values such as spawn distance are used by their next action.
+Character and record choices retain arrow selectors. Right click increments a value.
 
 ## Quick Actions
 
@@ -97,7 +103,7 @@ Lua scripting has been removed. The source tree contains no project-owned C or
 C++ implementation. MinHook remains a third-party **C** dependency used by its
 Rust wrapper; this is not a dependency-free or pure-Rust binary.
 
-## Build 1.0.1
+## Build 1.0.2
 
 Requirements: Windows x64, Rust 1.98.1 MSVC (pinned in `rust-toolchain.toml`), the Visual Studio Build
 Tools C/C++ workload, Windows SDK, CMake (for the MinHook dependency), and PowerShell.
@@ -111,7 +117,7 @@ checks formatting, runs Clippy with warnings denied, builds release binaries,
 runs unit and isolated integration tests, and packages:
 
 ```text
-%LOCALAPPDATA%\GTAVI Trainer\build\GTAVI-Trainer-1.0.1-windows-x64.zip
+%LOCALAPPDATA%\GTAVI Trainer\build\GTAVI-Trainer-1.0.2-windows-x64.zip
 ```
 
 A SHA-256 file is written beside the archive. Build outputs stay outside the

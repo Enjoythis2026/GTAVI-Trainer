@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.2 — 2026-12-01
+
+- Build and test from a fresh staging directory, allowing packaging while an
+  existing trainer DLL is loaded in the game.
+
+- Match the supplied HUD controls with outlined pink sliders, narrow thumbs,
+  mouse dragging, and capsule switches with outlined white knobs and state labels.
+- Use the vehicle-specific damage native and verify its protection flag when
+  enabling and restoring the option. Log named toggle changes for diagnosis.
 
 - Publish a separate menu snapshot so drawing and navigation never wait for native
   game actions to finish.

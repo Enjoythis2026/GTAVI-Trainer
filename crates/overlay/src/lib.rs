@@ -5,6 +5,7 @@ mod picker;
 mod prompts;
 mod quick_actions;
 mod selection;
+mod slider;
 mod surface;
 mod weather;
 use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};

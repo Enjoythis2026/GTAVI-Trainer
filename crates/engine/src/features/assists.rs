@@ -188,8 +188,15 @@ impl AssistManager {
                 (Assist::Invisible, OriginalState::Flag(value)) => {
                     invoke!(api, VISIBLE, (), saved.entity, value)?
                 }
-                (Assist::VehicleProtection | Assist::Invincible, OriginalState::Flag(value)) => {
+                (Assist::Invincible, OriginalState::Flag(value)) => {
                     invoke!(api, INVINCIBLE, (), saved.entity, value)?
+                }
+                (Assist::VehicleProtection, OriginalState::Flag(value)) => {
+                    invoke!(api, CAN_BE_DAMAGED, (), saved.entity, !value)?;
+                    if super::protection::original(api, saved.entity)? != value {
+                        return Err("Vehicle damage state could not be restored".into());
+                    }
+                    gtavi_core::storage::log("Vehicle protection: original damage state restored");
                 }
                 (Assist::BulletproofTyres, OriginalState::Flag(value)) => {
                     invoke!(api, TYRES, (), saved.entity, value)?
@@ -301,6 +308,7 @@ impl AssistManager {
         if !enabled || !target.valid() {
             return Ok(());
         }
+        let first_application = !self.applied.contains_key(&assist);
         if let std::collections::hash_map::Entry::Vacant(e) = self.applied.entry(assist) {
             e.insert(AppliedAssist {
                 entity: target,
@@ -308,8 +316,21 @@ impl AssistManager {
             });
         }
         match assist {
-            Assist::Invincible | Assist::VehicleProtection => {
-                invoke!(api, INVINCIBLE, (), target, true)?
+            Assist::Invincible => invoke!(api, INVINCIBLE, (), target, true)?,
+            Assist::VehicleProtection => {
+                // This native updates vehicle-specific damage state as well as the
+                // shared protection bit. SET_ENTITY_INVINCIBLE only changes that bit.
+                if first_application || !super::protection::original(api, target)? {
+                    invoke!(api, CAN_BE_DAMAGED, (), target, false)?;
+                }
+                if !super::protection::original(api, target)? {
+                    return Err("The game did not retain vehicle damage protection".into());
+                }
+                if first_application {
+                    gtavi_core::storage::log(&format!(
+                        "Vehicle protection: damage-disabled flag verified for {target:?}"
+                    ));
+                }
             }
             Assist::InfiniteAmmo => invoke!(api, SET_INFINITE_AMMO, (), target, true)?,
             Assist::NoRagdoll => invoke!(api, RAGDOLL, (), target, false)?,

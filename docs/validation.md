@@ -1,4 +1,4 @@
-# Validation — 1.0.1
+# Validation — 1.0.2
 
 ## Automated checks
 
@@ -20,7 +20,7 @@ isolated Windows integration test. Tests cover:
 The test host is a small Rust Win32 window with no game runtime. Successful
 attachment tests prove lifecycle behavior, not correctness of game addresses.
 
-## Visual check
+## Initial 1.0.1 visual check
 
 The isolated host was inspected at the current Windows scaling. Insert opened
 and closed the menu. Mouse selection and Back navigation worked. The scaling
@@ -33,15 +33,15 @@ after verification; the original four shortcuts remain.
 
 ## Still required in gameplay
 
-The game was not running during the final rewrite validation. This build has not
-been injected into a gameplay session. Before treating it as a stable release,
+The original 1.0.1 rewrite was validated in an isolated host. The 1.0.2 follow-up
+was also attached to gameplay as described below. Before treating it as stable,
 verify resource refills, movement, vehicle and weapon creation, money spending
 and persistence, progression, water/terrain teleportation, world overrides,
 controller input blocking, and restoration when unloading.
 
 Previously observed C++ behavior is not counted as a passing Rust gameplay test.
 
-## Post-release fixes (local gameplay build)
+## 1.0.2 gameplay fixes
 
 All 28 tests pass, with strict Clippy and formatting checks. Additional regression
 coverage includes handler IDs beyond the former 128-byte scan, invalid branch
@@ -67,4 +67,17 @@ The updated DLL was reattached to game PID 23468. The weapon category and model
 selectors, named selected weapon, pink switch and circular prompts were visible.
 The live log confirmed a weapon acquisition and rejected a duplicate as already
 owned. Input latency has not been measured; the game was around 11–13 FPS during
-visual inspection. The published 1.0.1 package has not been replaced.
+visual inspection. Version 1.0.2 is packaged separately; the published 1.0.1 package is retained.
+
+
+### Final 1.0.2 candidate
+
+All 33 tests pass with strict Clippy and formatting. The additional slider test
+checks endpoint clamping and discrete steps for mouse input. Numeric rows keep
+controller adjustment and explicit application; categorical rows retain selectors.
+
+Vehicle protection now uses SET_ENTITY_CAN_BE_DAMAGED (0x46F179E0F2F92ADD), whose
+validated image implementation sets the shared flag and invokes extra vehicle
+state handling. Applying and restoring protection are checked by reading the
+flag back. This candidate was reattached for a user collision test; the result
+is pending and flag verification alone does not establish collision immunity.

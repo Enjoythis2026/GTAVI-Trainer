@@ -147,7 +147,15 @@ impl FeatureEngine {
         }
         let ped = player::local_player(api)?;
         match action {
-            Action::Toggle(assist, value) => self.assists.set(assist, value),
+            Action::Toggle(assist, value) => {
+                self.assists.set(assist, value);
+                self.report(format!(
+                    "{} {}",
+                    assist.label(),
+                    if value { "enabled" } else { "disabled" }
+                ));
+                return Ok(());
+            }
             Action::Heal => player::heal(api, ped)?,
             Action::Stamina => invoke!(api, SET_PED_STAMINA_FULL_FRACTION, (), ped, 1f32)?,
             Action::Armour => player::armour(api, ped)?,
