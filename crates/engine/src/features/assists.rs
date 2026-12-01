@@ -56,6 +56,7 @@ struct StaminaRates {
 pub struct AssistManager {
     pub desired: HashMap<Assist, bool>,
     applied: HashMap<Assist, AppliedAssist>,
+    failures: HashMap<Assist, String>,
     nitro: Option<NitroInstallation>,
     rates: Option<StaminaRates>,
     pub speed: f32,
@@ -64,6 +65,7 @@ pub struct AssistManager {
 
 impl AssistManager {
     pub fn set(&mut self, assist: Assist, enabled: bool) {
+        self.failures.remove(&assist);
         self.desired.insert(assist, enabled);
     }
 
@@ -131,8 +133,11 @@ impl AssistManager {
                 OriginalState::Ragdoll((win::read::<u32>(component + 0x4ac)? & 15) as i32)
             }
             Assist::LongBreath => {
-                let component = player::component(api, entity, workers::BREATH_COMPONENT)?;
-                let data = win::read::<usize>(component + 0x20)?;
+                let data = match player::optional_component(api, entity, workers::BREATH_COMPONENT)?
+                {
+                    Some(component) => win::read::<usize>(component + 0x20)?,
+                    None => 0,
+                };
                 let value = if data != 0 {
                     win::read::<f32>(data + 0x1c)?
                 } else {
@@ -154,8 +159,7 @@ impl AssistManager {
                 frozen: invoke!(api, IS_FROZEN, u8, entity)? != 0,
             },
             Assist::VehicleProtection | Assist::Invincible => {
-                let component = player::component(api, entity, workers::DAMAGE_COMPONENT)?;
-                OriginalState::Flag(win::read::<u32>(component + 0x10)? & 0x10 != 0)
+                OriginalState::Flag(super::protection::original(api, entity)?)
             }
             Assist::InfiniteAmmo => {
                 let component = player::component(api, entity, workers::INVENTORY_COMPONENT)?;
@@ -240,47 +244,81 @@ impl AssistManager {
                 invoke!(api, SET_STAMINA_RECHARGE, (), ped, rates.recovery)?;
             }
         }
-        self.tick_nitro(api, vehicle)?;
+        let mut errors = Vec::new();
+        let result = self.tick_nitro(api, vehicle);
+        self.record_result(Assist::Nitro, result, &mut errors);
         for assist in Assist::ALL {
-            if assist == Assist::Nitro {
-                continue;
+            if assist != Assist::Nitro {
+                let result = self.tick_assist(api, assist, ped, vehicle, menu_open);
+                self.record_result(assist, result, &mut errors);
             }
-            let target = match assist {
-                Assist::Fuel | Assist::VehicleProtection | Assist::BulletproofTyres => vehicle,
-                Assist::Noclip if vehicle.valid() => vehicle,
-                _ => ped,
-            };
-            let enabled = self.desired.get(&assist).copied().unwrap_or(false);
-            if !enabled
-                || self
-                    .applied
-                    .get(&assist)
-                    .is_some_and(|old| old.entity != target)
-            {
-                self.restore_one(api, assist)?;
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
+        }
+    }
+
+    fn record_result(&mut self, assist: Assist, result: Result<()>, errors: &mut Vec<String>) {
+        match result {
+            Ok(()) => {
+                self.failures.remove(&assist);
             }
-            if !enabled || !target.valid() {
-                continue;
-            }
-            if let std::collections::hash_map::Entry::Vacant(e) = self.applied.entry(assist) {
-                e.insert(AppliedAssist {
-                    entity: target,
-                    original: Self::capture(api, assist, target)?,
-                });
-            }
-            match assist {
-                Assist::Invincible | Assist::VehicleProtection => {
-                    invoke!(api, INVINCIBLE, (), target, true)?
+            Err(error) => {
+                // Disable the failed request, retaining its original state until restoration succeeds.
+                self.desired.insert(assist, false);
+                if self.failures.get(&assist) != Some(&error) {
+                    errors.push(format!("{}: {error}", assist.label()));
+                    self.failures.insert(assist, error);
                 }
-                Assist::InfiniteAmmo => invoke!(api, SET_INFINITE_AMMO, (), target, true)?,
-                Assist::NoRagdoll => invoke!(api, RAGDOLL, (), target, false)?,
-                Assist::Invisible => invoke!(api, VISIBLE, (), target, false)?,
-                Assist::LongBreath => invoke!(api, BREATH, (), target, 100_000f32)?,
-                Assist::BulletproofTyres => invoke!(api, TYRES, (), target, false)?,
-                Assist::Fuel => invoke!(api, FUEL_SET, (), target, 1f32)?,
-                Assist::Noclip => self.move_freely(api, target, menu_open)?,
-                Assist::Nitro => {}
             }
+        }
+    }
+
+    fn tick_assist(
+        &mut self,
+        api: &GameApi,
+        assist: Assist,
+        ped: Entity,
+        vehicle: Entity,
+        menu_open: bool,
+    ) -> Result<()> {
+        let target = match assist {
+            Assist::Fuel | Assist::VehicleProtection | Assist::BulletproofTyres => vehicle,
+            Assist::Noclip if vehicle.valid() => vehicle,
+            _ => ped,
+        };
+        let enabled = self.desired.get(&assist).copied().unwrap_or(false);
+        if !enabled
+            || self
+                .applied
+                .get(&assist)
+                .is_some_and(|old| old.entity != target)
+        {
+            self.restore_one(api, assist)?;
+        }
+        if !enabled || !target.valid() {
+            return Ok(());
+        }
+        if let std::collections::hash_map::Entry::Vacant(e) = self.applied.entry(assist) {
+            e.insert(AppliedAssist {
+                entity: target,
+                original: Self::capture(api, assist, target)?,
+            });
+        }
+        match assist {
+            Assist::Invincible | Assist::VehicleProtection => {
+                invoke!(api, INVINCIBLE, (), target, true)?
+            }
+            Assist::InfiniteAmmo => invoke!(api, SET_INFINITE_AMMO, (), target, true)?,
+            Assist::NoRagdoll => invoke!(api, RAGDOLL, (), target, false)?,
+            Assist::Invisible => invoke!(api, VISIBLE, (), target, false)?,
+            Assist::LongBreath => invoke!(api, BREATH, (), target, 100_000f32)?,
+            Assist::BulletproofTyres => invoke!(api, TYRES, (), target, false)?,
+            Assist::Fuel => invoke!(api, FUEL_SET, (), target, 1f32)?,
+            Assist::Noclip => self.move_freely(api, target, menu_open)?,
+            Assist::Nitro => {}
         }
         Ok(())
     }
@@ -288,7 +326,9 @@ impl AssistManager {
     fn current_nitro_part(api: &GameApi, vehicle: Entity) -> Result<u32> {
         let pointer = player::resolve(api, vehicle)?;
         let id = win::read::<u32>(pointer + 0x9c)?;
-        player::component(api, vehicle, workers::VEHICLE_MOD_COMPONENT)?;
+        if player::optional_component(api, vehicle, workers::VEHICLE_MOD_COMPONENT)?.is_none() {
+            return Err("This vehicle does not support nitro modifications".into());
+        }
         let mut part = 0u32;
         let get: unsafe extern "C" fn(*mut u32, u32, u32) =
             api.worker(workers::VEHICLE_MOD_PART)?;
@@ -414,5 +454,46 @@ impl AssistManager {
             self.restore_one(api, assist)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failing_assist_is_disabled_without_disabling_others_or_losing_restore_state() {
+        let mut manager = AssistManager::default();
+        manager.set(Assist::Fuel, true);
+        manager.set(Assist::Nitro, true);
+        manager.nitro = Some(NitroInstallation {
+            vehicle: Entity { low: 1, high: 0 },
+            previous_part: 42,
+            started: Instant::now(),
+            confirmed: true,
+        });
+        let mut errors = Vec::new();
+        manager.record_result(
+            Assist::Nitro,
+            Err("Unsupported vehicle".into()),
+            &mut errors,
+        );
+        assert!(!manager.desired[&Assist::Nitro]);
+        assert!(manager.desired[&Assist::Fuel]);
+        assert_eq!(manager.nitro.as_ref().unwrap().previous_part, 42);
+        assert!(errors[0].starts_with("Unlimited nitro:"));
+        manager.record_result(
+            Assist::Nitro,
+            Err("Unsupported vehicle".into()),
+            &mut errors,
+        );
+        assert_eq!(errors.len(), 1);
+        manager.set(Assist::Nitro, true);
+        manager.record_result(
+            Assist::Nitro,
+            Err("Unsupported vehicle".into()),
+            &mut errors,
+        );
+        assert_eq!(errors.len(), 2);
     }
 }

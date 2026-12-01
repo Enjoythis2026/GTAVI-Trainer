@@ -2,9 +2,17 @@
 
 ## Unreleased
 
+- Publish a separate menu snapshot so drawing and navigation never wait for native
+  game actions to finish.
+- Add dependent category/weapon dropdowns, paging and named weapon Quick Actions.
+- Read player invincibility from its owner-tag table rather than vehicle damage state.
+  Accept absent optional damage/breath components with their game defaults.
+- Disable and name failed assists without blocking the remaining options or losing
+  the state needed for restoration; avoid repeating the same error every frame.
+
 - Follow the native stub's identity branch when validating handlers; restores all
   6,818 handlers in the supported live image, including current-vehicle lookup.
-- Restore 275 ms initial D-pad repeat delay and 50 ms repeat intervals. Ignore
+- Use a 220 ms initial D-pad repeat delay and 50 ms repeat intervals. Ignore
   incidental mouse hover after navigation; controller input leaves search editing.
 - Restore circular A/B/X/Y prompts and pink GTA-style toggle switches.
 - Use named weather presets and separate category/vehicle dropdowns, with paging.

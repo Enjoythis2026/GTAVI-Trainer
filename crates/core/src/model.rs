@@ -49,6 +49,21 @@ pub enum Assist {
 }
 
 impl Assist {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Invincible => "Invincibility",
+            Self::InfiniteAmmo => "Unlimited ammunition",
+            Self::NoRagdoll => "Prevent ragdoll",
+            Self::Invisible => "Invisibility",
+            Self::LongBreath => "Extended breath",
+            Self::BulletproofTyres => "Bulletproof tyres",
+            Self::Noclip => "Free movement",
+            Self::Nitro => "Unlimited nitro",
+            Self::Fuel => "Unlimited fuel",
+            Self::VehicleProtection => "Vehicle damage protection",
+        }
+    }
+
     pub const ALL: [Self; 10] = [
         Self::Invincible,
         Self::InfiniteAmmo,

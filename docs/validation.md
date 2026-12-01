@@ -49,3 +49,22 @@ targets, navigation repeat, mouse jitter, weather names and dependent vehicle
 selection. A live reload reports 6,818 verified handlers, with no recurrence of
 the current-vehicle lookup error after reload. This validates attachment and
 handler discovery; full gameplay action validation is still pending.
+
+
+### Component and responsiveness follow-up
+
+All 32 tests pass, including isolated DLL attach/detach; strict Clippy and
+formatting checks pass. New tests cover owner-specific protection lookup,
+failed-assist isolation and retained restoration data, reading menu state while
+the game execution lock is held, and category-filtered weapon Quick Actions.
+
+The supported image's invincibility setter was inspected: peds use protection
+slot 1 with owner/tag 0x48391b87; other entities lazily allocate a damage component.
+The new lookup preserves the caller's existing entry. This still needs controlled
+in-game damage and unload/restoration testing; unit tests alone do not prove it.
+
+The updated DLL was reattached to game PID 23468. The weapon category and model
+selectors, named selected weapon, pink switch and circular prompts were visible.
+The live log confirmed a weapon acquisition and rejected a duplicate as already
+owned. Input latency has not been measured; the game was around 11–13 FPS during
+visual inspection. The published 1.0.1 package has not been replaced.

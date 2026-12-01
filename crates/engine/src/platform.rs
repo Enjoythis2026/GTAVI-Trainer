@@ -67,7 +67,7 @@ impl NavigationRepeat {
             0
         };
         if changed {
-            self.next_repeat = Some(now + Duration::from_millis(275));
+            self.next_repeat = Some(now + Duration::from_millis(220));
         } else if repeat {
             self.next_repeat = Some(now + Duration::from_millis(50));
         }
@@ -490,25 +490,25 @@ mod navigation_tests {
         assert_eq!(input.sample_at(2, start).vertical, 1);
         assert_eq!(
             input
-                .sample_at(2, start + Duration::from_millis(274))
+                .sample_at(2, start + Duration::from_millis(219))
                 .vertical,
             0
         );
         assert_eq!(
             input
-                .sample_at(2, start + Duration::from_millis(275))
+                .sample_at(2, start + Duration::from_millis(220))
                 .vertical,
             1
         );
         assert_eq!(
             input
-                .sample_at(2, start + Duration::from_millis(325))
+                .sample_at(2, start + Duration::from_millis(270))
                 .vertical,
             1
         );
         assert!(
             input
-                .sample_at(16, start + Duration::from_millis(326))
+                .sample_at(16, start + Duration::from_millis(271))
                 .select
         );
         assert!(!input.sample_at(16, start + Duration::from_secs(1)).select);

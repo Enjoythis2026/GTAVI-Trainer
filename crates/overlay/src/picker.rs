@@ -6,6 +6,8 @@ use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2}
 pub enum Kind {
     VehicleCategory,
     VehicleModel,
+    WeaponCategory,
+    WeaponModel,
 }
 pub struct Picker {
     pub kind: Kind,

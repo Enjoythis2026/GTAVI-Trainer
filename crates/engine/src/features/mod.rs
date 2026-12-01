@@ -2,6 +2,7 @@ mod assists;
 mod inventory;
 mod player;
 mod progress;
+mod protection;
 mod spawning;
 mod travel;
 mod world;
@@ -32,6 +33,8 @@ use travel::TeleportJob;
 use world::WorldOverrides;
 
 static ACTIONS: Mutex<VecDeque<Action>> = Mutex::new(VecDeque::new());
+static VIEW: OnceLock<Mutex<ViewState>> = OnceLock::new();
+static NOTICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static STATE: OnceLock<Mutex<FeatureEngine>> = OnceLock::new();
 pub static MENU_OPEN: AtomicBool = AtomicBool::new(false);
 pub static CLEANUP_DONE: AtomicBool = AtomicBool::new(false);
@@ -40,18 +43,17 @@ fn state() -> &'static Mutex<FeatureEngine> {
 }
 
 pub fn view() -> ViewState {
-    state()
+    VIEW.get_or_init(|| Mutex::new(ViewState::default()))
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .view
+        .unwrap_or_else(|error| error.into_inner())
         .clone()
 }
 
 pub fn report(message: impl Into<String>) {
-    state()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .report(message.into())
+    let mut notices = NOTICES.lock().unwrap_or_else(|error| error.into_inner());
+    if notices.len() < 64 {
+        notices.push(message.into());
+    }
 }
 
 pub fn enqueue(action: Action) -> Result<()> {
@@ -82,6 +84,13 @@ pub fn tick(api: &GameApi) {
         }
     }
     engine.update(api);
+    for notice in std::mem::take(&mut *NOTICES.lock().unwrap_or_else(|error| error.into_inner())) {
+        engine.report(notice);
+    }
+    *VIEW
+        .get_or_init(|| Mutex::new(ViewState::default()))
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = engine.view.clone();
 }
 
 struct FeatureEngine {
@@ -421,5 +430,20 @@ impl FeatureEngine {
         self.view.assists = self.assists.desired.clone();
         self.view.spawn_busy = self.spawn.is_some();
         self.view.teleport_busy = self.teleport.is_some();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_snapshot_does_not_need_the_game_execution_lock() {
+        let engine = state().lock().unwrap();
+        let snapshot = view();
+        assert!(!snapshot.ready);
+        report("UI remains responsive during game work");
+        drop(engine);
+        NOTICES.lock().unwrap().clear();
     }
 }

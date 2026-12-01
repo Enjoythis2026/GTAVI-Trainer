@@ -44,15 +44,17 @@ pub fn resolve(api: &GameApi, entity: Entity) -> Result<usize> {
     Ok(pointer)
 }
 
-pub fn component(api: &GameApi, entity: Entity, getter: usize) -> Result<usize> {
+pub fn optional_component(api: &GameApi, entity: Entity, getter: usize) -> Result<Option<usize>> {
     let pointer = resolve(api, entity)?;
     let id = win::read::<u32>(pointer + 0x9c)?;
     let worker: unsafe extern "C" fn(u32) -> usize = api.worker(getter)?;
     let component = unsafe { worker(id) };
-    if component == 0 {
-        return Err("Required entity component unavailable".into());
-    }
-    Ok(component)
+    Ok((component != 0).then_some(component))
+}
+
+pub fn component(api: &GameApi, entity: Entity, getter: usize) -> Result<usize> {
+    optional_component(api, entity, getter)?
+        .ok_or_else(|| "This entity does not provide the required component".into())
 }
 
 pub fn heal(api: &GameApi, ped: Entity) -> Result<()> {

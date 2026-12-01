@@ -6,6 +6,8 @@ pub mod workers {
     pub const BREATH_COMPONENT: usize = 0x05049640;
     pub const DEFAULT_BREATH_LIMIT: usize = 0x00a78f00;
     pub const TYRE_COMPONENT: usize = 0x0515d910;
+    pub const PED_PROTECTION: usize = 0x051ccaf0;
+    pub const SCRIPT_OWNER: usize = 0x011712a0;
     pub const DAMAGE_COMPONENT: usize = 0x003ddb40;
     pub const INVENTORY_COMPONENT: usize = 0x004dd470;
     pub const ACTIVE_WEAPON: usize = 0x052da260;

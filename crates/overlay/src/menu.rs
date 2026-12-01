@@ -124,7 +124,6 @@ enum Effect {
 #[derive(Clone, Copy)]
 enum Setting {
     Cash,
-    WeaponCategory,
     Wanted,
     WantedLimit,
     Speed,
@@ -187,6 +186,7 @@ pub struct Menu {
     vehicle_index: usize,
     picker: Option<crate::picker::Picker>,
     weapon_category: i32,
+    weapon_index: usize,
     wanted: i32,
     wanted_limit: i32,
     speed: f32,
@@ -220,6 +220,7 @@ impl Default for Menu {
             vehicle_index: 0,
             picker: None,
             weapon_category: -1,
+            weapon_index: 0,
             wanted: 0,
             wanted_limit: 5,
             speed: 10.,
@@ -297,6 +298,13 @@ impl Menu {
                     .find(|entry| entry.1 == model)
                     .map_or(model.as_str(), |entry| entry.2);
                 format!("Spawn {name}")
+            }
+            Command::Game(Action::GiveWeapon(hash)) => {
+                let name = WEAPONS
+                    .iter()
+                    .find(|entry| entry.0 == *hash)
+                    .map_or("weapon", |entry| entry.1);
+                format!("Add {name}")
             }
             _ => row.label.clone(),
         };
@@ -889,6 +897,19 @@ impl Menu {
                     .collect(),
                 (self.vehicle_category + 1) as usize,
             ),
+            Kind::WeaponCategory => (
+                std::iter::once("All".to_owned())
+                    .chain(WEAPON_CATEGORIES.iter().map(|name| (*name).into()))
+                    .collect(),
+                (self.weapon_category + 1) as usize,
+            ),
+            Kind::WeaponModel => (
+                self.weapon_choices()
+                    .iter()
+                    .map(|entry| entry.1.to_owned())
+                    .collect(),
+                self.weapon_index,
+            ),
             Kind::VehicleModel => (
                 self.vehicle_choices()
                     .iter()
@@ -905,19 +926,66 @@ impl Menu {
         });
     }
 
-    fn choose_vehicle_option(&mut self, kind: crate::picker::Kind, index: usize) {
+    fn choose_catalog_option(&mut self, kind: crate::picker::Kind, index: usize) {
         match kind {
             crate::picker::Kind::VehicleCategory => {
                 self.vehicle_category = index as i32 - 1;
                 self.vehicle_index = 0;
             }
             crate::picker::Kind::VehicleModel => self.vehicle_index = index,
+            crate::picker::Kind::WeaponCategory => {
+                self.weapon_category = index as i32 - 1;
+                self.weapon_index = 0;
+            }
+            crate::picker::Kind::WeaponModel => self.weapon_index = index,
         }
     }
 
-    fn weapons_rows(&self, state: &ViewState) -> Vec<Row> {
-        let mut rows = Vec::with_capacity(12);
+    fn weapon_choices(&self) -> Vec<&'static (u32, &'static str, usize)> {
+        let query = self.search.trim().to_lowercase();
+        WEAPONS
+            .iter()
+            .filter(|(_, name, category)| {
+                (self.weapon_category < 0 || *category == self.weapon_category as usize)
+                    && format!("{name} {}", WEAPON_CATEGORIES[*category])
+                        .to_lowercase()
+                        .contains(&query)
+            })
+            .collect()
+    }
 
+    fn weapons_rows(&self, state: &ViewState) -> Vec<Row> {
+        let mut rows = Vec::new();
+        let choices = self.weapon_choices();
+        let selected = choices.get(self.weapon_index.min(choices.len().saturating_sub(1)));
+        rows.push(Row::new(
+            "Category",
+            WEAPON_CATEGORIES
+                .get(self.weapon_category as usize)
+                .copied()
+                .unwrap_or("All"),
+            "Choose a category to narrow the weapon dropdown.",
+            Effect::Picker(crate::picker::Kind::WeaponCategory),
+        ));
+        let mut weapon = Row::new(
+            "Weapon",
+            selected.map_or("No matches", |entry| entry.1),
+            format!(
+                "{} matching weapons. Left/Right changes pages in the dropdown.",
+                choices.len()
+            ),
+            Effect::Picker(crate::picker::Kind::WeaponModel),
+        );
+        weapon.enabled = selected.is_some();
+        rows.push(weapon);
+        if let Some(selected) = selected {
+            action!(
+                rows,
+                "Add selected weapon",
+                Action::GiveWeapon(selected.0),
+                format!("Add {}. X pins this particular weapon.", selected.1)
+            );
+        }
         action!(
             rows,
             "Refill ammunition",
@@ -931,30 +999,6 @@ impl Menu {
             InfiniteAmmo,
             "Keep weapon ammunition available."
         );
-        let query = self.search.to_lowercase();
-        setting!(
-            rows,
-            "Category",
-            WEAPON_CATEGORIES
-                .get(self.weapon_category as usize)
-                .copied()
-                .unwrap_or("All"),
-            Setting::WeaponCategory,
-            "Filter the weapon catalog by category."
-        );
-        for &(hash, name, category) in WEAPONS {
-            if self.weapon_category >= 0 && category != self.weapon_category as usize {
-                continue;
-            }
-            let category_name = WEAPON_CATEGORIES.get(category).copied().unwrap_or("Other");
-            if format!("{name} {category_name}")
-                .to_lowercase()
-                .contains(&query)
-            {
-                action!(rows, name, Action::GiveWeapon(hash), category_name);
-            }
-        }
-
         rows
     }
 
@@ -1128,11 +1172,6 @@ impl Menu {
 
     fn change_setting(&mut self, setting: Setting, direction: i32) {
         match setting {
-            Setting::WeaponCategory => {
-                self.weapon_category = (self.weapon_category + direction + 1)
-                    .rem_euclid(WEAPON_CATEGORIES.len() as i32 + 1)
-                    - 1;
-            }
             Setting::Cash => {
                 self.cash = (self.cash + i64::from(direction) * 1000).clamp(0, 10_000_000)
             }
@@ -1312,6 +1351,7 @@ impl Menu {
             if response.changed() {
                 self.selected = 0;
                 self.vehicle_index = 0;
+                self.weapon_index = 0;
             }
         }
         let rows = self.rows(state);
@@ -1562,7 +1602,7 @@ impl Menu {
             );
             match outcome {
                 crate::picker::Outcome::Select(index) => {
-                    self.choose_vehicle_option(kind, index);
+                    self.choose_catalog_option(kind, index);
                     self.picker = None;
                 }
                 crate::picker::Outcome::Cancel => self.picker = None,
@@ -1660,7 +1700,7 @@ mod tests {
             vehicle_index: 200,
             ..Default::default()
         };
-        menu.choose_vehicle_option(crate::picker::Kind::VehicleCategory, 2);
+        menu.choose_catalog_option(crate::picker::Kind::VehicleCategory, 2);
         assert_eq!(menu.vehicle_index, 0);
         let choices = menu.vehicle_choices();
         assert!(!choices.is_empty());
@@ -1716,5 +1756,33 @@ mod tests {
         menu.request_command(Command::Game(Action::Waypoint), &mut Vec::new());
         menu.cancel_confirmation();
         assert!(menu.confirmation.is_none());
+    }
+    #[test]
+    fn weapon_picker_filters_and_pins_the_selected_weapon() {
+        let mut menu = Menu {
+            weapon_index: 20,
+            ..Default::default()
+        };
+        menu.choose_catalog_option(crate::picker::Kind::WeaponCategory, 2);
+        assert_eq!(menu.weapon_category, 1);
+        assert_eq!(menu.weapon_index, 0);
+        let choices = menu.weapon_choices();
+        assert!(!choices.is_empty());
+        assert!(choices.iter().all(|entry| entry.2 == 1));
+        menu.choose_catalog_option(crate::picker::Kind::WeaponModel, 1);
+        let rows = menu.weapons_rows(&ViewState::default());
+        let shortcut = menu.shortcut_for_row(&rows[2]).unwrap();
+        assert_eq!(
+            shortcut.target,
+            Target::Action(Action::GiveWeapon(choices[1].0))
+        );
+        assert_eq!(shortcut.label, format!("Add {}", choices[1].1));
+        menu.search = "no weapon matches this search".into();
+        let rows = menu.weapons_rows(&ViewState::default());
+        assert!(!rows[1].enabled);
+        assert!(!rows.iter().any(|row| matches!(
+            row.effect,
+            Effect::Command(Command::Game(Action::GiveWeapon(_)))
+        )));
     }
 }
